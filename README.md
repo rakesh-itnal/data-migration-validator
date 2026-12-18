@@ -1,155 +1,131 @@
 # Data Migration Validation Tool
 
-This project is a Python-based tool that validates data consistency during system migrations.
+A small Python project that compares customer records from a source CSV with records returned by a target-system REST API. It identifies missing IDs, duplicate source email addresses and customer-name mismatches, then writes the findings to an Excel workbook.
 
-In many real-world software systems, data is often migrated from an old system to a new platform. During this process, issues like missing records, duplicate entries, or mismatched data can occur. This tool simulates that scenario and performs validation checks between source data and target system data.
+This repository is a learning/demo project. The included CSV and default API are sample data sources; use a controlled test dataset and an approved target endpoint before adapting the tool to a real migration.
 
-The goal of this project is to demonstrate how Python can be used to automate migration validation and generate reports that help engineers quickly identify problems.
+## What it validates
 
----
+| Check | Meaning |
+|---|---|
+| Missing records | A source `customer_id` is absent from the target API's `id` values. |
+| Duplicate emails | Every source row belonging to a repeated, non-blank email group is reported. |
+| Name mismatches | A source and target row with the same ID have different names. |
 
-## Features
+The validator reports discrepancies. It does not change data in either system.
 
-- Reads source customer data from a CSV file
-- Fetches target system data from a REST API
-- Detects missing records during migration
-- Identifies duplicate records in the dataset
-- Finds mismatched records between source and target systems
-- Generates an automated Excel validation report
+## Pipeline
 
----
+```text
+Source CSV ──► Load with pandas ──┐
+                                  ├──► Validation ──► Excel workbook
+Target REST API ──► Fetch JSON ───┘
+```
 
-## Technologies Used
+## Project structure
 
-- Python
-- Pandas
-- Requests (for API calls)
-- OpenPyXL (for Excel report generation)
+```text
+data-migration-validator/
+├── data/
+│   └── source_customers.csv
+├── src/
+│   ├── fetch_api.py
+│   ├── load_data.py
+│   ├── report.py
+│   └── validator.py
+├── tests/
+│   ├── test_io_and_report.py
+│   └── test_validator.py
+├── .github/workflows/
+│   └── tests.yml
+├── main.py
+├── requirements.txt
+├── requirements-dev.txt
+└── README.md
+```
 
----
+## Requirements and setup
 
-## Project Structure
+Use Python 3.12 and Git.
 
+### Ubuntu / macOS
 
-data-migration-validator
-
-data/
-source_customers.csv
-
-src/
-load_data.py
-fetch_api.py
-validator.py
-report.py
-
-reports/
-
-main.py
-requirements.txt
-README.md
-
-
----
-
-## How the Project Works
-
-The validation process follows this workflow:
-
-Source System (CSV file)
-↓
-Migration Process
-↓
-Target System (API)
-↓
-Validation Checks
-↓
-Excel Validation Report
-
-The system performs the following checks:
-
-1. Missing records  
-2. Duplicate entries  
-3. Data mismatches  
-
----
-
-## Installation
-
-Clone the repository:
-
-
-git clone https://github.com/YOUR\_USERNAME/data-migration-validator.git
-
-
-Navigate into the project folder:
-
-
+```bash
+git clone https://github.com/rakesh-itnal/data-migration-validator.git
 cd data-migration-validator
 
+python3.12 -m venv .venv
+source .venv/bin/activate
 
-Create a virtual environment:
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
 
+### Windows PowerShell
 
-python -m venv venv
+```powershell
+git clone https://github.com/rakesh-itnal/data-migration-validator.git
+Set-Location data-migration-validator
 
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 
-Activate the environment:
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
 
+## Run the validation
 
-venv\Scripts\activate
+From the repository root:
 
-
-Install dependencies:
-
-
-pip install -r requirements.txt
-
-
----
-
-## Running the Project
-
-Run the main script:
-
-
+```bash
 python main.py
+```
 
+By default, the script reads `data/source_customers.csv`, requests target records from the configured demo endpoint, and writes `reports/validation_report.xlsx`.
 
-After running the script, a validation report will be generated inside the **reports** folder.
+All paths and the target API can be changed through command-line options:
 
----
+```bash
+python main.py \
+  --source data/source_customers.csv \
+  --target-api-url https://jsonplaceholder.typicode.com/users \
+  --report reports/validation_report.xlsx
+```
 
-## Example Output
+The same settings can be supplied with environment variables:
 
-The tool generates an Excel report that summarizes migration validation results.
+| Variable | Purpose | Default |
+|---|---|---|
+| `SOURCE_CSV_PATH` | Source CSV input | `data/source_customers.csv` |
+| `TARGET_API_URL` | Target REST endpoint | JSONPlaceholder users endpoint |
+| `REPORT_OUTPUT_PATH` | Excel output path | `reports/validation_report.xlsx` |
 
-Example summary:
+Command-line options override the environment-variable values.
 
-Validation Type | Count
-Missing Records | 1
-Duplicate Records | 1
-Name Mismatches | 0
+If the HTTP request fails, the demo adapter uses a small synthetic fallback dataset so that the example can still run offline. The report does not currently label each row with its source, so check the console output and confirm the API was available before interpreting a report as a live migration comparison.
 
----
+## Excel report
 
-## What I Learned From This Project
+The workbook contains four worksheets:
 
-While building this project I learned:
+- **Summary** — count of discrepancies by validation type.
+- **Duplicate Records** — every source row involved in a duplicate email group.
+- **Missing Records** — source customer IDs not present in the target data.
+- **Name Mismatches** — IDs whose source and target names differ.
 
-- How to process datasets using pandas
-- How to work with REST APIs in Python
-- How to perform data validation checks
-- How to automate report generation using Python
+## Run tests
 
-This project helped me understand how migration validation tools work in real software systems.
+```bash
+python -m pytest -q
+```
 
----
+The tests use temporary files and mocked HTTP responses; they do not need a live target API. GitHub Actions runs the suite on pull requests and branch pushes.
 
-## Possible Future Improvements
+## Limitations
 
-Some improvements that could be added later:
-
-- HTML dashboard for validation reports
-- Database migration validation
-- Schema validation checks
-- Email notifications for migration failures
+- The example assumes source IDs map to target API `id` values.
+- Name comparison is exact; it does not perform fuzzy matching or normalization.
+- Duplicate detection is performed on the source email column.
+- A missing API request falls back to synthetic sample records. This is intended for a demo, not for production migration sign-off.
+- There is no write-back, reconciliation workflow, audit trail, or automatic correction of source/target records.
